@@ -1,5 +1,7 @@
-import type { GameDocument } from "./types";
+import type { ArchivedSession, GameDocument } from "./types";
 const KEY = "cxh002-roomtone-v1";
+const SESSIONS_KEY = "cxh002-roomtone-sessions-v1";
+const MAX_ARCHIVED_SESSIONS = 24;
 export function loadDocument(fallback: GameDocument): GameDocument {
   try {
     const value = JSON.parse(
@@ -20,6 +22,39 @@ export function loadDocument(fallback: GameDocument): GameDocument {
 export function saveDocument(value: GameDocument) {
   try {
     localStorage.setItem(KEY, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+export function loadSessionArchive(): ArchivedSession[] {
+  try {
+    const value = JSON.parse(
+      localStorage.getItem(SESSIONS_KEY) || "null",
+    ) as { version: 1; sessions: ArchivedSession[] } | null;
+    if (!value || value.version !== 1 || !Array.isArray(value.sessions))
+      return [];
+    return value.sessions.filter(
+      (s) =>
+        s &&
+        typeof s.id === "string" &&
+        typeof s.challengeId === "string" &&
+        Array.isArray(s.events) &&
+        s.status !== "active",
+    );
+  } catch {
+    return [];
+  }
+}
+export function saveSessionArchive(sessions: ArchivedSession[]) {
+  try {
+    localStorage.setItem(
+      SESSIONS_KEY,
+      JSON.stringify({
+        version: 1,
+        sessions: sessions.slice(-MAX_ARCHIVED_SESSIONS),
+      }),
+    );
     return true;
   } catch {
     return false;

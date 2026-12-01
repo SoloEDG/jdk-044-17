@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Room, SearchEvent, SearchSession } from "../shared/types";
+import type {
+  ArchivedSession,
+  Room,
+  SearchEvent,
+  SearchSession,
+} from "../shared/types";
 import { createGameDocument } from "../shared/defaults";
-import { loadDocument, saveDocument } from "../shared/persistence";
+import {
+  loadDocument,
+  saveDocument,
+  loadSessionArchive,
+  saveSessionArchive,
+} from "../shared/persistence";
 import {
   RoomPanel,
   moveListener,
@@ -21,11 +31,15 @@ import {
   challengeResult,
 } from "../features/targets";
 import { ReviewPanel, roomAt } from "../features/review";
+import { ScoreboardPanel, sessionDoorStart } from "../features/scoreboard";
 const initial = createGameDocument();
 export function App() {
   const [doc, setDoc] = useState(() => loadDocument(initial));
   const [room, setRoom] = useState<Room>(doc.rooms[0]);
   const [session, setSession] = useState<SearchSession | null>(null);
+  const [archive, setArchive] = useState<ArchivedSession[]>(() =>
+    loadSessionArchive(),
+  );
   const [audioOn, setAudioOn] = useState(false);
   const [replayTime, setReplayTime] = useState<number | null>(null);
   const challenge = doc.challenges[0],
@@ -63,6 +77,29 @@ export function App() {
     if (status !== "active")
       setSession({ ...session, status, endedAt: Date.now() });
   }, [challenge, elapsed, session]);
+  useEffect(() => {
+    if (!session || session.status === "active") return;
+    setArchive((prev) => {
+      if (prev.some((s) => s.id === session.id)) return prev;
+      const doorOpenAtStart = sessionDoorStart(session, room);
+      const next: ArchivedSession[] = [
+        ...prev,
+        {
+          ...session,
+          ...(doorOpenAtStart === null ? {} : { doorOpenAtStart }),
+        },
+      ].slice(-24);
+      saveSessionArchive(next);
+      return next;
+    });
+  }, [session, room]);
+  function clearScores() {
+    setArchive((prev) => {
+      const next = prev.filter((s) => s.challengeId !== challenge.id);
+      saveSessionArchive(next);
+      return next;
+    });
+  }
   function log(
     type: SearchEvent["type"],
     next: Room,
@@ -235,7 +272,15 @@ export function App() {
             />
             <ReviewPanel
               session={session?.status !== "active" ? session : null}
+              room={room}
+              challenge={challenge}
               onReplay={replay}
+            />
+            <ScoreboardPanel
+              sessions={archive}
+              challenge={challenge}
+              room={room}
+              onClear={clearScores}
             />
           </aside>
           <div className="center-stage">

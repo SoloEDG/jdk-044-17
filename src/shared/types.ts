@@ -69,3 +69,7 @@ export interface GameDocument {
   rooms: Room[];
   challenges: Challenge[];
 }
+/** 存入成绩档案的会话：附带开局时的真实开门状态快照。 */
+export interface ArchivedSession extends SearchSession {
+  doorOpenAtStart?: boolean;
+}
